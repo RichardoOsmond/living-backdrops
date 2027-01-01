@@ -1,23 +1,21 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import { meadowSvg } from './firefly-meadow/scene'
 import { THEMES } from './themes'
 
 const PLUGIN = 'living-backdrops'
 const GALLERY = 'backdrop-gallery'
 const MEADOW = 'firefly-meadow'
 const PARTY_MS = 10_000
-
-// Swapping the Svg may restart the shader over it, so the Svg's moon moves in
-// quarters while the shader's moves with every percent.
-const MEADOWS = [0, 0.25, 0.5, 0.75, 1].map(meadowSvg)
+/** The panel's width, in characters, from which two cards fit side by side. */
+const WIDE = 76
 
 /** The theme that is on, which new sessions open with, and the one being tried. */
 let chosen: string | null = null
 let trying: string | null = null
 
 let busy = 0
-let moon = 0
+/** How full the context window is, 0 to 1. */
+let full = 0
 let party = 0
 let parties = 0
 
@@ -56,6 +54,22 @@ const goBack = async ($: EngineInterface) => {
   await show($)
 }
 
+/** The gallery's first line: what shows now, and what happens next. */
+const status = () => {
+  const tried = find(trying)
+  const on = find(chosen)
+  if (tried === undefined) {
+    return on === undefined ? 'No backdrop is on. Press a picture to try one.' : `${on.name} is on.`
+  }
+  if (tried === on) {
+    return `${tried.name} is on.`
+  }
+
+  return on === undefined
+    ? `Trying ${tried.name}. It goes away unless you keep it.`
+    : `Trying ${tried.name}. ${on.name} comes back unless you keep it.`
+}
+
 const openGallery = ($: EngineInterface) => $.ui.open({ id: GALLERY, title: 'Backdrops' })
 
 export const register: Register = on => {
@@ -81,7 +95,7 @@ export const register: Register = on => {
     } catch (error) {
       $.ui.log(String(error))
     }
-    moon = ((await $.session.usage()).context.percent ?? 0) / 100
+    full = ((await $.session.usage()).context.percent ?? 0) / 100
 
     const kept = await $.store.get('on')
     chosen = typeof kept === 'string' && find(kept) !== undefined ? kept : null
@@ -185,8 +199,8 @@ export const register: Register = on => {
 
   on('session.measure', ($, e, next) => {
     const now = (e.context.percent ?? 0) / 100
-    if (now !== moon) {
-      moon = now
+    if (now !== full) {
+      full = now
       redraw($)
     }
 
@@ -201,39 +215,63 @@ export const register: Register = on => {
     }
     const { Box, Button, Svg, Text } = $.ui.resolve(e)
 
-    return (
-      <Box flexDirection="column" gap={1} padding={1}>
-        <Text dimColor>Preview shows a backdrop behind your chat. Nothing is saved until you keep it.</Text>
-        {THEMES.map(theme => {
-          const isTried = trying === theme.id
-          const isOn = chosen === theme.id
+    if (e.props.placement === 'widget') {
+      return <Text>{status()}</Text>
+    }
+    // Two cards side by side once there are two and the panel has the room.
+    const width = THEMES.length > 1 && e.props.bodyColumns >= WIDE ? '48%' : '100%'
 
-          return (
-            <Box key={theme.id} flexDirection="column" gap={1} padding={1} borderStyle="round" borderColor="promptBorder">
-              <Svg source={theme.card} alt={`A picture of ${theme.name}`} />
-              <Box justifyContent="space-between" alignItems="center" gap={1}>
-                <Text bold>{theme.name}</Text>
-                <Text dimColor>{isTried ? 'Previewing' : isOn ? 'On' : 'Off'}</Text>
+    return (
+      <Box flexDirection="column" gap="md" padding="md">
+        <Text weight="medium">{status()}</Text>
+        <Box flexWrap="wrap" gap="md">
+          {THEMES.map(theme => {
+            const isTried = trying === theme.id
+            const isOn = chosen === theme.id
+            const picture = <Svg source={theme.card} alt={`A picture of ${theme.name}`} />
+
+            return (
+              <Box
+                key={theme.id}
+                width={width}
+                flexDirection="column"
+                gap="sm"
+                padding="sm"
+                borderStyle="round"
+                borderColor={isTried ? 'suggestion' : isOn ? 'success' : 'promptBorder'}
+              >
+                {isTried || (isOn && trying === null) ? (
+                  picture
+                ) : (
+                  <Button key={`see:${theme.id}`} plain label={`Preview ${theme.name}`} onPress={() => preview($, theme.id)}>
+                    {picture}
+                  </Button>
+                )}
+                <Box justifyContent="space-between" alignItems="center" gap="sm">
+                  <Text size="heading" weight="semibold">{theme.name}</Text>
+                  {isTried && <Text color="suggestion" weight="medium">Previewing</Text>}
+                  {isOn && !isTried && <Text color="success" weight="medium">On</Text>}
+                </Box>
+                <Text dimColor>{theme.about}</Text>
+                {isTried ? (
+                  <Box justifyContent="flex-end" gap="sm">
+                    <Button key={`back:${theme.id}`} onPress={() => goBack($)}>Go back</Button>
+                    <Button key={`keep:${theme.id}`} variant="primary" onPress={() => turnOn($, theme.id)}>Keep</Button>
+                  </Box>
+                ) : isOn ? (
+                  <Box justifyContent="flex-end" gap="sm">
+                    <Button key={`off:${theme.id}`} onPress={() => turnOff($)}>Turn off</Button>
+                  </Box>
+                ) : (
+                  <Box justifyContent="flex-end" gap="sm">
+                    <Button key={`try:${theme.id}`} onPress={() => preview($, theme.id)}>Preview</Button>
+                    <Button key={`on:${theme.id}`} variant="primary" onPress={() => turnOn($, theme.id)}>Turn on</Button>
+                  </Box>
+                )}
               </Box>
-              <Text>{theme.about}</Text>
-              {isTried ? (
-                <Box justifyContent="flex-end" gap={1}>
-                  <Button key={`back:${theme.id}`} onPress={() => goBack($)}>Go back</Button>
-                  <Button key={`keep:${theme.id}`} variant="primary" onPress={() => turnOn($, theme.id)}>Keep</Button>
-                </Box>
-              ) : isOn ? (
-                <Box justifyContent="flex-end" gap={1}>
-                  <Button key={`off:${theme.id}`} onPress={() => turnOff($)}>Turn off</Button>
-                </Box>
-              ) : (
-                <Box justifyContent="flex-end" gap={1}>
-                  <Button key={`try:${theme.id}`} onPress={() => preview($, theme.id)}>Preview</Button>
-                  <Button key={`on:${theme.id}`} variant="primary" onPress={() => turnOn($, theme.id)}>Turn on</Button>
-                </Box>
-              )}
-            </Box>
-          )
-        })}
+            )
+          })}
+        </Box>
       </Box>
     )
   })
@@ -242,19 +280,23 @@ export const register: Register = on => {
     if ((e.surface !== 'desktop' && e.surface !== 'mobile') || e.props.plugin !== PLUGIN) {
       return next(e)
     }
+    const theme = find(e.props.scene)
+    if (theme === undefined) {
+      return next(e)
+    }
     const { Shader, Svg } = $.ui.resolve(e)
+    const still = <Svg source={theme.scenes[Math.round(full * 4)] ?? theme.scenes[0]!} alt={theme.alt} isInteractive />
 
-    switch (e.props.scene) {
+    // The engine reads each shader's path here, so every one is written out.
+    switch (theme.id) {
       case MEADOW:
-        return (
-          <Shader module="./firefly-meadow/meadow.ts" values={{ busy, party, moon }}>
-            <Svg
-              source={MEADOWS[Math.round(moon * 4)] ?? MEADOWS[0]!}
-              alt="A dark meadow at night, with fireflies and a moon"
-              isInteractive
-            />
-          </Shader>
-        )
+        return <Shader module="./firefly-meadow/meadow.ts" values={{ busy, party, moon: full }}>{still}</Shader>
+      case 'koi-pond':
+        return <Shader module="./koi-pond/pond.ts" values={{ busy, full }}>{still}</Shader>
+      case 'rainy-window':
+        return <Shader module="./rainy-window/rain.ts" values={{ busy, full }}>{still}</Shader>
+      case 'tide-pool':
+        return <Shader module="./tide-pool/tide.ts" values={{ busy, full }}>{still}</Shader>
       default:
         return next(e)
     }

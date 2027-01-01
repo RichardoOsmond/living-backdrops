@@ -5,6 +5,7 @@ import {
   clamp,
   composer,
   cos,
+  dot,
   dt,
   exp,
   floor,
@@ -23,6 +24,7 @@ import {
   smoothstep,
   sqrt,
   step,
+  table,
   time,
   values,
   vec2,
@@ -35,11 +37,42 @@ const FLIES = 40
 const BURSTS = 4
 const SPARKS = 12
 const BURST_LIFE = 2.6
+// Bursts closer together than this would flash, and a scene that flashes is frozen.
+const BURST_GAP = 0.35
 
 // busy: Claude is working. party: changing colors. moon: 0 crescent, 1 full.
 const v = values({ busy: [0, 1], party: [0, 1], moon: [0, 1] })
 
 const hash = (i: number, k: number) => fract(sin(i * 12.9898 + k * 78.233) * 43758.5453)
+
+// The app keeps the pointer and the prompt box (all zeros then) to itself while a
+// question waits for the person. The scene plays by itself until it has them again.
+// x, z: the prompt box's ends, eased and remembered. y: how far the scene is on its
+// own, 0 to 1. w: seconds to the next thing it does alone, 0 on that frame only.
+const SOLO_EVERY = 9
+const seat: Buffer = buffer({ size: [1, 1], float: 32, filter: 'nearest' }, p => {
+  const was = seat.at(p.cell)
+  const isKnown = composer.z - composer.x > 0.1
+  if (was.z <= 0) {
+    return isKnown ? vec4(composer.x, 0, composer.z, 2) : vec4(0.32, 0, 0.84, 2)
+  }
+  if (isKnown) {
+    const ease = 1 - exp(-dt * 3)
+    return vec4(mix(was.x, composer.x, ease), mix(was.y, 0, ease), mix(was.z, composer.z, ease), 2)
+  }
+  const wait = was.w <= 0 ? SOLO_EVERY : max(was.w - dt, 0)
+  return vec4(was.x, mix(was.y, 1, 1 - exp(-dt * 0.8)), was.z, wait)
+})
+
+// What stands for the pointer then: slow loops, now on one side of the words, now on the other.
+const guide = (at: number) => {
+  const box = seat.at(vec2(0, 0))
+  const x = (box.x + box.z) * 0.5 + ((box.z - box.x) * 0.5 + 0.05) * clamp(cos(at * 0.14) * 1.6, -1, 1)
+  return vec2(
+    clamp(x, 0.07, 0.93) * size.x + 78 * cos(at * 0.95),
+    size.y * (0.46 + 0.09 * sin(at * 0.31)) + 72 * sin(at * 1.3),
+  )
+}
 
 // Where firefly i would be with no pointer about: a slow wander near the grass.
 const home = (i: number) => {
@@ -73,6 +106,13 @@ const flies: Buffer = buffer({ size: [FLIES, 1], float: 32, filter: 'nearest' },
       pull = vec2(gap * 0.74 * here)
     }
   }
+  const alone = seat.at(vec2(0, 0)).y
+  const toGuide = vec2(guide(time) - at)
+  const drawn = smoothstep(420, 90, length(toGuide)) * alone
+  if (drawn > near) {
+    near = drawn
+    pull = vec2(toGuide * 0.7 * drawn)
+  }
   const ease = 1 - exp(-dt * 1.7)
   const rate = mix(0.17, 0.72, v.busy) * (0.75 + 0.5 * hash(i, 8))
   return vec4(
@@ -91,15 +131,19 @@ const mood: Buffer = buffer({ size: [1, 1], float: 32, filter: 'nearest' }, p =>
   return vec4(mix(was, v.busy, 1 - exp(-dt * rate)), 0, 0, 1)
 })
 
-// The last four clicks on the bare backdrop: x, y, age (0 is none), seed.
+// The last four clicks, over the app or not: x, y, age (0 is none), seed.
 const bursts: Buffer = buffer({ size: [BURSTS, 1], float: 32, filter: 'nearest' }, p => {
   let click = vec2(0)
   let isClicked = 0
   for (const one of pointers) {
-    if (one.down > 0.5 && one.age <= 0 && one.over < 0.5) {
+    if (one.down > 0.5 && one.age <= 0) {
       click = vec2(one.at)
       isClicked = 1
     }
+  }
+  const newest = bursts.at(vec2(0, 0)).z
+  if (newest > 0 && newest < BURST_GAP) {
+    isClicked = 0
   }
   const slot = floor(p.cell.x)
   if (isClicked > 0.5 && slot < 0.5) {
@@ -112,8 +156,9 @@ const bursts: Buffer = buffer({ size: [BURSTS, 1], float: 32, filter: 'nearest' 
 
 // 1 on the open meadow, less in the column where the words are.
 const clearOfText = (x: number) => {
-  const left = composer.x * size.x
-  const right = composer.z * size.x
+  const box = seat.at(vec2(0, 0))
+  const left = box.x * size.x
+  const right = box.z * size.x
   const inside = smoothstep(left - 70, left + 30, x) * smoothstep(right + 70, right - 30, x)
   return 1 - 0.5 * inside
 }
@@ -137,6 +182,16 @@ const grass = (x: number, y: number, wide: number, tall: number, seed: number) =
   return cover
 }
 
+// The moon's seas: x and y from its middle, size, and how dark.
+const SEAS = table([
+  [-0.36, 0.4, 0.5, 0.6],
+  [0.1, 0.46, 0.38, 0.55],
+  [0.36, 0.2, 0.42, 0.65],
+  [-0.56, 0, 0.5, 0.55],
+  [0.56, -0.06, 0.34, 0.5],
+  [-0.24, -0.26, 0.36, 0.35],
+])
+
 const meadow = picture(p => {
   const at = p.point
   const up = p.uv.y
@@ -150,18 +205,33 @@ const meadow = picture(p => {
     (square.y + 0.15 + 0.7 * hash(key, 22)) * 150,
   )
   const shine = (0.78 + 0.1 * sin(time * 0.5 + key)) * step(0.45, hash(key, 23)) * smoothstep(0.35, 0.6, up)
-  color = vec3(color + vec3(0.75, 0.82, 1) * shine * smoothstep(2.3, 0.5, length(at - star)))
+  // No star shows through the moon's dark side.
+  const open = step(40, length(star - vec2(size.x * 0.86, size.y - 136)))
+  color = vec3(color + vec3(0.75, 0.82, 1) * shine * open * smoothstep(2.3, 0.5, length(at - star)))
 
-  // The moon. Its dark edge is an ellipse that crosses over as it fills.
-  const radius = 32
-  const moon = vec2((at - vec2(size.x * 0.86, size.y - 132)) / radius)
-  const away = length(moon)
-  const disc = smoothstep(1.03, 0.97, away)
-  const edge = mix(0.8, -1.05, v.moon) * sqrt(max(1 - moon.y * moon.y, 0))
-  const lit = smoothstep(edge - 0.05, edge + 0.05, moon.x)
-  const halo = exp(-away * 0.95) * (0.1 + 0.16 * v.moon)
-  color = vec3(mix(color, vec3(0.07, 0.095, 0.15), disc))
-  color = vec3(color + vec3(0.62, 0.62, 0.54) * disc * lit * 1.15 + vec3(0.5, 0.58, 0.75) * halo)
+  // The moon: a ball lit from one side, so its shadow's edge is soft and curved. The
+  // glow runs on across the dark side, which leaves nothing of it to see.
+  const radius = 37
+  const off = vec2((at - vec2(size.x * 0.86, size.y - 136)) / radius)
+  const away = length(off)
+  const halo = exp(-away * away * 0.22) * 0.1 + exp(-away * away * 0.03) * 0.06
+  color = vec3(color + vec3(0.72, 0.76, 0.86) * halo * (0.3 + 0.7 * v.moon))
+  if (away < 1.1) {
+    const spot = vec2(off.x * 0.9 - off.y * 0.436, off.x * 0.436 + off.y * 0.9)
+    const ahead = sqrt(max(1 - dot(spot, spot), 0))
+    const facing = mix(-0.78, 1, v.moon)
+    const lit = smoothstep(-0.04, 0.3, spot.x * sqrt(max(1 - facing * facing, 0)) + ahead * facing)
+    // The seas, the old dark plains, and one bright crater with its rays.
+    let land = 1
+    for (let k = 0; k < SEAS.length; k++) {
+      const one = SEAS.at(k)
+      land = land * (1 - smoothstep(one.z, 0, length(spot - one.xy)) * one.w)
+    }
+    const ray = length(spot - vec2(-0.12, -0.62))
+    const face = vec3(mix(vec3(0.95, 0.91, 0.8), vec3(0.5, 0.51, 0.54), 1 - land) + 0.1 * exp(-ray * 9))
+    const ball = vec3(face * (0.78 + 0.22 * ahead))
+    color = vec3(mix(color, ball, lit * smoothstep(1.02, 0.97, away)))
+  }
 
   // A far hill, then three rows of grass, the nearest the darkest.
   const hill = 92 + 20 * sin(at.x * 0.0042 + 1) + 9 * sin(at.x * 0.011)
@@ -240,4 +310,4 @@ const sparks = shapes(
   glow,
 )
 
-export default shader({ fps: 30, passes: [flies, mood, bursts, meadow, swarm, sparks] })
+export default shader({ fps: 30, passes: [seat, flies, mood, bursts, meadow, swarm, sparks] })

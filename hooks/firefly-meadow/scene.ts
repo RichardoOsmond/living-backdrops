@@ -27,6 +27,10 @@ const GRASS =
 const STARS = Array.from({ length: 24 }, (_, i) => {
   const x = Math.round(hash(i, 21) * WIDTH)
   const y = Math.round(hash(i, 22) * 420)
+  // No star shows through the moon's dark side, in the scene or on the card.
+  if (Math.hypot(x - 1180, y - 132) < 42 || Math.hypot(x * 0.45 - 540, y * 0.4 - 70) < 42) {
+    return ''
+  }
 
   return `<circle cx="${x}" cy="${y}" r="1.7" opacity="${(0.6 + 0.35 * hash(i, 23)).toFixed(2)}"/>`
 }).join('')
@@ -64,10 +68,27 @@ const moonPath = (fill: number): string => {
 const DEFS =
   '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0.15" stop-color="#070b1d"/><stop offset="0.95" stop-color="#162630"/></linearGradient>' +
   '<radialGradient id="glow"><stop offset="0" stop-color="#eef7a0"/><stop offset="0.1" stop-color="#dbf26b" stop-opacity="0.9"/><stop offset="0.16" stop-color="#dbf26b" stop-opacity="0.28"/><stop offset="0.5" stop-color="#dbf26b" stop-opacity="0.06"/><stop offset="1" stop-color="#dbf26b" stop-opacity="0"/></radialGradient>' +
+  '<radialGradient id="halo"><stop offset="0" stop-color="#b9c6e0" stop-opacity="0.16"/><stop offset="0.25" stop-color="#b9c6e0" stop-opacity="0.13"/><stop offset="0.5" stop-color="#b9c6e0" stop-opacity="0.06"/><stop offset="0.75" stop-color="#b9c6e0" stop-opacity="0.02"/><stop offset="1" stop-color="#b9c6e0" stop-opacity="0"/></radialGradient>' +
+  '<radialGradient id="face"><stop offset="0" stop-color="#f0e7cd"/><stop offset="0.75" stop-color="#e3dac1"/><stop offset="1" stop-color="#b9b29f"/></radialGradient>' +
+  '<radialGradient id="sea"><stop offset="0" stop-color="#77777a"/><stop offset="1" stop-color="#77777a" stop-opacity="0"/></radialGradient>' +
   `</defs><style>${STYLE}</style>`
 
+// The seas, as x, y, size and darkness, from the moon's middle.
+const SEAS = [
+  [-12, -13, 16, 0.6],
+  [3, -15, 12, 0.55],
+  [12, -6, 13, 0.65],
+  [-18, 0, 16, 0.55],
+  [18, 2, 11, 0.5],
+  [-8, 8, 12, 0.35],
+] as const
+
 const moonAt = (x: number, y: number, fill: number): string =>
-  `<g transform="translate(${x} ${y})"><circle r="32" fill="#121826"/><path d="${moonPath(fill)}" fill="#bdbda6"/></g>`
+  `<g transform="translate(${x} ${y}) rotate(26) scale(1.15)"><clipPath id="lit"><path d="${moonPath(fill)}"/></clipPath>` +
+  `<circle r="120" fill="url(#halo)" opacity="${(0.35 + 0.65 * fill).toFixed(2)}"/>` +
+  `<g clip-path="url(#lit)"><circle r="32" fill="url(#face)"/>` +
+  SEAS.map(([cx, cy, r, dark]) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#sea)" opacity="${dark}"/>`).join('') +
+  '</g></g>'
 
 const GROUND =
   `<path d="M0 ${HEIGHT}V800Q240 770 520 812T1040 800T${WIDTH} 790V${HEIGHT}Z" fill="#0b1618"/>` +

@@ -1,6 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { THEMES } from './themes'
+
 const GALLERY = {
   plugin: 'living-backdrops',
   component: 'Pane',
@@ -86,8 +88,19 @@ test('preview shows a theme unsaved, and Go back undoes it', async ($, on) => {
   await ui.press({ key: `try:${ID}` })
   expect(await ui.find({ type: 'Text', text: /^Previewing$/ })).toBeDefined()
   await ui.press({ key: `back:${ID}` })
-  expect(await ui.find({ type: 'Text', text: /^Off$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^No backdrop is on/ })).toBeDefined()
   expect(log).toEqual([ID, 'clear'])
+  expect(kept).toEqual([])
+  await ui.unmount()
+})
+
+test('pressing the picture previews it, and the first line says so', async ($, on) => {
+  const { log, kept } = engine(on)
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...GALLERY, surface: 'desktop' })
+  await ui.press({ key: `see:${ID}` })
+  expect(await ui.find({ type: 'Text', text: /^Trying Firefly Meadow/ })).toBeDefined()
+  expect(log).toEqual([ID])
   expect(kept).toEqual([])
   await ui.unmount()
 })
@@ -100,7 +113,7 @@ test('Keep saves the preview, and Turn off clears it', async ($, on) => {
   await ui.press({ key: `keep:${ID}` })
   expect(await ui.find({ type: 'Text', text: /^On$/ })).toBeDefined()
   await ui.press({ key: `off:${ID}` })
-  expect(await ui.find({ type: 'Text', text: /^Off$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^No backdrop is on/ })).toBeDefined()
   expect(log).toEqual([ID, ID, 'clear'])
   expect(kept).toEqual([ID, null])
   await ui.unmount()
@@ -175,4 +188,33 @@ test('the gallery draws everywhere, with a picture where there can be one', asyn
     expect(await ui.find({ type: 'Text', text: /desktop app/ })).toBeDefined()
     await ui.unmount()
   }
+})
+
+test('every theme has its card, its own shader, and a picture beneath it', async ($, on) => {
+  engine(on)
+  await $.session.start(START)
+  const gallery = await $.ui.mount({ ...GALLERY, surface: 'desktop' })
+  const modules = new Set<unknown>()
+  for (const theme of THEMES) {
+    await gallery.press({ key: `see:${theme.id}` })
+    const ui = await $.ui.mount({ ...BACKDROP, props: { ...BACKDROP.props, scene: theme.id } })
+    modules.add((await ui.find({ type: 'Shader' }))?.props.module)
+    expect(await ui.find({ type: 'Svg' })).toBeDefined()
+    await ui.unmount()
+  }
+  expect(modules.size).toBe(THEMES.length)
+  await gallery.unmount()
+})
+
+test('trying one theme over another brings the first back', async ($, on) => {
+  const { log, kept } = engine(on, { on: ID })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...GALLERY, surface: 'desktop', props: { ...GALLERY.props, bodyColumns: 100 } })
+  await ui.press({ key: 'see:koi-pond' })
+  expect(await ui.find({ type: 'Text', text: /^Trying Koi Pond. Firefly Meadow comes back/ })).toBeDefined()
+  await ui.press({ key: 'back:koi-pond' })
+  await ui.press({ key: 'on:tide-pool' })
+  expect(log).toEqual([ID, 'koi-pond', ID, 'tide-pool'])
+  expect(kept).toEqual(['tide-pool'])
+  await ui.unmount()
 })
