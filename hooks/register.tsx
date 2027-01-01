@@ -297,6 +297,12 @@ export const register: Register = on => {
         return <Shader module="./rainy-window/rain.ts" values={{ busy, full }}>{still}</Shader>
       case 'tide-pool':
         return <Shader module="./tide-pool/tide.ts" values={{ busy, full }}>{still}</Shader>
+      case 'lantern-festival':
+        return <Shader module="./lantern-festival/lanterns.ts" values={{ busy, full }}>{still}</Shader>
+      case 'snow-globe':
+        return <Shader module="./snow-globe/snow.ts" values={{ busy, full }}>{still}</Shader>
+      case 'little-galaxy':
+        return <Shader module="./little-galaxy/galaxy.ts" values={{ busy, full }}>{still}</Shader>
       default:
         return next(e)
     }

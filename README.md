@@ -19,6 +19,9 @@ Moving scenes behind the conversation in the Claude desktop app's Code tab, with
 | **Koi Pond** (`koi-pond`) | Koi swim over and circle it | Drops food, which the koi rush to | Koi swim faster, then one ripple crosses the pond | Lotus flowers open |
 | **Rainy Window** (`rainy-window`) | Wipes the mist, which slowly returns | Sends drops running down the glass | Rain gets heavier, then the city lights glow | Mist climbs the glass |
 | **Tide Pool** (`tide-pool`) | Stirs up glowing plankton | Sends out a ring of light | The swell rolls faster, then one bright wave crosses | The tide rises |
+| **Lantern Festival** (`lantern-festival`) | Lanterns sway away from it, like a breeze | Releases a new lantern | Lanterns rise faster, then all flare together | The sky fills with lanterns |
+| **Snow Globe** (`snow-globe`) | Pushes the snowflakes aside | Sends up a swirl of snow | Snow falls harder, then settles with a sparkle | Snow piles up |
+| **Little Galaxy** (`little-galaxy`) | Bends nearby stars, like gravity | Sets off a supernova | The galaxy spins faster, then a pulse leaves the core | More spiral arms appear |
 
 `/fireflies` turns the meadow on or off, and `/fireflies party` changes the fireflies' colors for 10 seconds.
 

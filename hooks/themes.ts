@@ -2,7 +2,10 @@ import type { ThemeSetArgs } from 'claude-code'
 
 import { MEADOW_CARD, meadowSvg } from './firefly-meadow/scene'
 import { POND_CARD, pondSvg } from './koi-pond/scene'
+import { LANTERN_CARD, lanternSvg } from './lantern-festival/scene'
+import { GALAXY_CARD, galaxySvg } from './little-galaxy/scene'
 import { WINDOW_CARD, windowSvg } from './rainy-window/scene'
+import { GLOBE_CARD, globeSvg } from './snow-globe/scene'
 import { POOL_CARD, poolSvg } from './tide-pool/scene'
 
 export type Theme = {
@@ -68,5 +71,32 @@ export const THEMES: readonly Theme[] = [
     alt: 'A sea pool at night, with jellyfish and glowing plankton',
     scenes: inQuarters(poolSvg),
     look: night('tide-pool', '#050c1a'),
+  },
+  {
+    id: 'lantern-festival',
+    name: 'Lantern Festival',
+    about: 'Lanterns sway away from your pointer, and a click lets one go. The sky fills as the context window does.',
+    card: LANTERN_CARD,
+    alt: 'Paper lanterns rising over a lake at night',
+    scenes: inQuarters(lanternSvg),
+    look: night('lantern-festival', '#12080f'),
+  },
+  {
+    id: 'snow-globe',
+    name: 'Snow Globe',
+    about: 'Push the snowflakes around, or click for a swirl. Snow piles up as the context window fills.',
+    card: GLOBE_CARD,
+    alt: 'Snow falling on pines and a cabin at night, inside a glass globe',
+    scenes: inQuarters(globeSvg),
+    look: night('snow-globe', '#080d18'),
+  },
+  {
+    id: 'little-galaxy',
+    name: 'Little Galaxy',
+    about: 'Your pointer bends the stars, and a click sets off a supernova. More arms appear as the context window fills.',
+    card: GALAXY_CARD,
+    alt: 'A violet spiral galaxy among stars',
+    scenes: inQuarters(galaxySvg),
+    look: night('little-galaxy', '#090713'),
   },
 ]
