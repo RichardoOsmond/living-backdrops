@@ -1,0 +1,5 @@
+{
+  "name": "living-backdrops",
+  "owner": { "name": "RichardoOsmond" },
+  "plugins": [{ "name": "living-backdrops", "source": "./" }]
+}
