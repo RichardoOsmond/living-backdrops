@@ -1,5 +1,6 @@
 {
   "name": "living-backdrops",
-  "version": "0.2.0",
-  "description": "Moving scenes behind the conversation, with a gallery to preview them and turn them on or off"
+  "version": "0.2.1",
+  "description": "Moving scenes behind the conversation, with a gallery to preview them and turn them on or off",
+  "license": "MIT"
 }

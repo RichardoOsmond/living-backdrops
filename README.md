@@ -43,3 +43,7 @@ From a shell:
 ```
 claude plugin install living-backdrops --marketplace RichardoOsmond/living-backdrops
 ```
+
+## License
+
+[MIT](LICENSE)
